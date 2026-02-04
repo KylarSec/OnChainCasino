@@ -30,7 +30,6 @@ contract Casino is VRFConsumerBaseV2Plus {
     /* Variables */
     // Contract Variables
     address payable immutable I_OWNER;
-    address payable sWinner;
     uint256 constant MAX_BET = 0.5 ether;
 
     // VRF Variables for avlanche fuji
@@ -52,6 +51,8 @@ contract Casino is VRFConsumerBaseV2Plus {
     mapping(address => uint256) private s_playerBet;
     // Track if player has an active bet
     mapping(address => bool) private s_hasActiveBet;
+    // Keep track of Winners and amount
+    mapping(address => uint256) private s_Winners;
 
     // events
     event DiceRolled(uint256 indexed requestId, address indexed roller);
@@ -81,7 +82,7 @@ contract Casino is VRFConsumerBaseV2Plus {
     }
 
     function _onlyWinner() internal view {
-        if (msg.sender != sWinner) {
+        if (s_Winners[msg.sender] <= 0) {
             revert Casino__NotWinner();
         }
     }
@@ -151,23 +152,20 @@ contract Casino is VRFConsumerBaseV2Plus {
         address player = s_rollers[requestId];
 
         if (d6Value == s_playerChoice[player]) {
-            sWinner = payable(player);
-        } else {
-            // player lost
-            s_hasActiveBet[player] = false;
+            s_Winners[player] += s_playerBet[player] * 5;
         }
+        s_hasActiveBet[player] = false;
     }
 
     // withdrawWinnings
     // Allows player to withdraw ETH if they won
     // only Winner Can Withdraw
     function withdrawWinnings() external onlyWinner {
-        uint256 amount = (s_playerBet[msg.sender] * 5);
+        uint256 amount = s_Winners[msg.sender];
 
         // reset state first
         s_playerBet[msg.sender] = 0;
-        s_hasActiveBet[sWinner] = false;
-        sWinner = payable(address(0));
+        s_Winners[msg.sender] = 0;
 
         // Transfer amount
         (bool sent,) = msg.sender.call{value: amount}("");
