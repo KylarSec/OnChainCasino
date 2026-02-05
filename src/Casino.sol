@@ -32,13 +32,12 @@ contract Casino is VRFConsumerBaseV2Plus {
     address payable immutable I_OWNER;
     uint256 constant MAX_BET = 0.5 ether;
 
-    // VRF Variables for avlanche fuji
-    uint256 s_subscriptionId;
-    address vrfCoordinator = 0x5C210eF41CD1a72de73bF76eC39637bB0d3d7BEE;
-    bytes32 s_keyHash = 0xc799bd1e3bd4d1a41cd4968997a4e03dfd2a3c7c04b695881138580163f42887;
-    uint32 callbackGasLimit = 40000;
-    uint16 requestConfirmations = 3;
-    uint32 numWords = 1;
+    // VRF Variables
+    uint16 private constant REQUEST_CONFIRMATIONS = 3; // how many blocks before VRF responds
+    uint32 private constant NUM_WORDS = 1; // how many random numbers you want
+    uint256 private immutable I_SUBSCRIPTION_ID; // who pays
+    bytes32 private immutable I_KEYHASH; // which VRF oracle network
+    uint32 private immutable I_CALLBACK_GAS_LIMIT; // how much gas VRF can use when calling back
 
     // mappings
     // store who rolled the dice
@@ -59,8 +58,12 @@ contract Casino is VRFConsumerBaseV2Plus {
     event DiceLanded(uint256 indexed requestId, uint256 indexed result);
 
     // constructor
-    constructor(uint256 subscriptionId) VRFConsumerBaseV2Plus(vrfCoordinator) {
-        s_subscriptionId = subscriptionId;
+    constructor(address vrfCoordinator, uint256 subscriptionId, bytes32 gasLane, uint32 callbackGasLimit)
+        VRFConsumerBaseV2Plus(vrfCoordinator)
+    {
+        I_SUBSCRIPTION_ID = subscriptionId;
+        I_KEYHASH = gasLane;
+        I_CALLBACK_GAS_LIMIT = callbackGasLimit;
         I_OWNER = payable(msg.sender);
     }
 
@@ -86,6 +89,9 @@ contract Casino is VRFConsumerBaseV2Plus {
             revert Casino__NotWinner();
         }
     }
+    fallback() external payable {}
+
+    receive() external payable {}
 
     //roll dice
     // Player chooses a number (1–12) and sends ETH
@@ -111,11 +117,11 @@ contract Casino is VRFConsumerBaseV2Plus {
 
         uint256 requestId = s_vrfCoordinator.requestRandomWords(
             VRFV2PlusClient.RandomWordsRequest({
-                keyHash: s_keyHash,
-                subId: s_subscriptionId,
-                requestConfirmations: requestConfirmations,
-                callbackGasLimit: callbackGasLimit,
-                numWords: numWords,
+                keyHash: I_KEYHASH,
+                subId: I_SUBSCRIPTION_ID,
+                requestConfirmations: REQUEST_CONFIRMATIONS,
+                callbackGasLimit: I_CALLBACK_GAS_LIMIT,
+                numWords: NUM_WORDS,
                 // Set nativePayment to true to pay for VRF requests with Sepolia ETH instead of LINK
                 extraArgs: VRFV2PlusClient._argsToBytes(VRFV2PlusClient.ExtraArgsV1({nativePayment: false}))
             })
